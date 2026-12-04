@@ -1,0 +1,1758 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Roteirização & Gestão de Frota | Operações Logísticas</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- SheetJS (xlsx) para leitura e exportação real de planilhas Excel/CSV -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        ops: {
+                            bg: '#0b0f19',
+                            card: '#111827',
+                            surface: '#161f33',
+                            border: '#1f2937',
+                            accent: '#3b82f6',
+                            accentHover: '#2563eb'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #0b0f19;
+            color: #f3f4f6;
+        }
+        /* Custom scrollbar dark operacional */
+        ::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0b0f19;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #374151;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #4b5563;
+        }
+        /* Prevenir seleção acidental de texto ao clicar rápido nas células da agenda */
+        .no-select {
+            user-select: none;
+            -webkit-user-select: none;
+        }
+    </style>
+</head>
+<body class="bg-ops-bg text-gray-100 antialiased min-h-screen flex flex-col">
+
+    <!-- Notificação Toast Customizada -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- HEADER OPERACIONAL FIXO -->
+    <header class="bg-ops-card border-b border-ops-border shadow-lg sticky top-0 z-30">
+        <div class="max-w-[1700px] mx-auto px-4 sm:px-6 py-3 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-3">
+            
+            <!-- Identidade & Seletor Global de Dia -->
+            <div class="flex flex-wrap items-center gap-3 sm:gap-4 w-full xl:w-auto justify-between xl:justify-start">
+                <div class="flex items-center gap-3">
+                    <div class="bg-blue-600/20 border border-blue-500/40 p-2.5 rounded-xl flex items-center justify-center">
+                        <i data-lucide="truck" class="w-6 h-6 text-blue-400"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-bold uppercase tracking-wider bg-blue-500/15 text-blue-400 border border-blue-500/30 px-2 py-0.5 rounded">Transportes</span>
+                            <span class="text-xs text-gray-400 hidden sm:inline">• Controle de Hub</span>
+                        </div>
+                        <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white mt-0.5">
+                            Painel de Roteirização & Gestão de Frota
+                        </h1>
+                    </div>
+                </div>
+
+                <!-- SELETOR GLOBAL DO DIA DA OPERAÇÃO (Sincroniza Aba 1 e Aba 2) -->
+                <div class="flex items-center gap-2 bg-ops-bg border border-blue-500/40 px-3 py-1.5 rounded-xl shadow-inner">
+                    <i data-lucide="calendar-days" class="w-4 h-4 text-blue-400 shrink-0"></i>
+                    <label for="seletor-dia-global" class="text-xs font-semibold text-gray-300 whitespace-nowrap">Dia da Operação:</label>
+                    <select id="seletor-dia-global" onchange="alterarDiaOperacao(this.value)" class="bg-ops-surface text-white text-xs sm:text-sm font-bold rounded-lg px-2.5 py-1 border border-gray-700 focus:outline-none focus:border-blue-500 cursor-pointer">
+                        <option value="seg">Segunda-feira</option>
+                        <option value="ter">Terça-feira</option>
+                        <option value="qua">Quarta-feira</option>
+                        <option value="qui">Quinta-feira</option>
+                        <option value="sex">Sexta-feira</option>
+                        <option value="sab">Sábado</option>
+                        <option value="dom">Domingo</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Barra de Ações Globais (Importar, Simular 150, Exportar) -->
+            <div class="flex flex-wrap items-center gap-2 w-full xl:w-auto justify-start xl:justify-end">
+                
+                <!-- Importar Motoristas -->
+                <input type="file" id="input-motoristas" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(event, 'motoristas')">
+                <button onclick="document.getElementById('input-motoristas').click()" class="flex items-center gap-1.5 bg-ops-surface hover:bg-gray-800 text-gray-200 border border-gray-700 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer">
+                    <i data-lucide="users" class="w-3.5 h-3.5 text-sky-400"></i>
+                    <span>Importar Motoristas</span>
+                </button>
+
+                <!-- Importar Romaneio -->
+                <input type="file" id="input-romaneio" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(event, 'romaneio')">
+                <button onclick="document.getElementById('input-romaneio').click()" class="flex items-center gap-1.5 bg-ops-surface hover:bg-gray-800 text-gray-200 border border-gray-700 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer">
+                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-amber-400"></i>
+                    <span>Importar Romaneio</span>
+                </button>
+
+                <!-- Simular Alta Escala (150 Motoristas) -->
+                <button onclick="simularFrota150()" class="flex items-center gap-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer" title="Gera uma base realista de 150 motoristas com agendas semanais para testar alta escala">
+                    <i data-lucide="zap" class="w-3.5 h-3.5 text-indigo-400"></i>
+                    <span>+ Simular 150 Motoristas</span>
+                </button>
+
+                <!-- Restaurar Base Padrão (40 Motoristas) -->
+                <button onclick="carregarDadosIniciais(true)" class="flex items-center gap-1.5 bg-ops-surface hover:bg-gray-800 text-gray-400 border border-gray-700 px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer" title="Restaurar base inicial de 40 motoristas">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- NAVEGAÇÃO POR ABAS (TABS) -->
+        <div class="max-w-[1700px] mx-auto px-4 sm:px-6 flex items-center gap-2 border-t border-ops-border/70 bg-ops-bg/60 pt-2">
+            <button id="tab-btn-roteirizacao" onclick="trocarAba('roteirizacao')" class="flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-t border-x transition cursor-pointer bg-ops-card text-blue-400 border-ops-border border-b-ops-card -mb-px">
+                <i data-lucide="route" class="w-4 h-4"></i>
+                <span>Roteirização & Encaixe (ATs)</span>
+                <span id="badge-tab-ats" class="text-[11px] font-mono bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full">0/0</span>
+            </button>
+
+            <button id="tab-btn-folgas" onclick="trocarAba('folgas')" class="flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-t border-x border-transparent text-gray-400 hover:text-gray-200 hover:bg-ops-card/40 transition cursor-pointer">
+                <i data-lucide="calendar-check" class="w-4 h-4"></i>
+                <span>Escala de Folga & Fidelização (Agenda Semanal)</span>
+                <span id="badge-tab-frota" class="text-[11px] font-mono bg-gray-800 text-gray-300 px-2 py-0.5 rounded-full">0 mot.</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- ABA 1: ROTEIRIZAÇÃO & ENCAIXE (ATs)                                   -->
+    <!-- ===================================================================== -->
+    <main id="view-roteirizacao" class="flex-1 max-w-[1700px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+        <!-- Banner de Sincronização com Escala de Folgas + Botões de Ação da Aba 1 -->
+        <div class="bg-ops-card border border-ops-border rounded-xl p-3.5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-3">
+                <span class="inline-flex items-center gap-1.5 text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-3 py-1.5 rounded-lg">
+                    <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                    <span>Operação de <strong id="label-dia-banner" class="uppercase">Segunda-feira</strong></span>
+                </span>
+                
+                <span id="badge-folgas-ocultas" class="inline-flex items-center gap-1.5 text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30 px-3 py-1.5 rounded-lg">
+                    <i data-lucide="user-minus" class="w-3.5 h-3.5"></i>
+                    <span>0 motoristas de folga hoje ocultos</span>
+                </span>
+
+                <span class="text-xs text-gray-400 hidden sm:inline">
+                    • Prioridade automática para motoristas <strong class="text-amber-400">⭐ Fidelizados</strong> com match de região.
+                </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end">
+                <button onclick="autoEncaixarTudo(true)" class="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-md transition cursor-pointer">
+                    <i data-lucide="wand-2" class="w-4 h-4"></i>
+                    <span>Auto-Encaixar Rotas</span>
+                </button>
+                <button onclick="exportarEscalaRoteirizacao()" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-md transition cursor-pointer">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>Exportar Escala (.xlsx)</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- KPIS DA ABA 1 -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            
+            <!-- KPI 1: Progresso ATs -->
+            <div class="bg-ops-card rounded-xl p-4 border border-ops-border flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Encaixe de ATs (Hoje)</span>
+                    <div class="p-2 bg-blue-500/15 text-blue-400 rounded-lg">
+                        <i data-lucide="map-pin" class="w-4 h-4"></i>
+                    </div>
+                </div>
+                <div class="mt-3 flex items-baseline justify-between">
+                    <div>
+                        <span id="kpi-ats-encaixadas" class="text-2xl font-extrabold text-white">0</span>
+                        <span class="text-sm font-medium text-gray-400">/ <span id="kpi-ats-total">0</span> ATs</span>
+                    </div>
+                    <span id="kpi-ats-percent" class="text-xs font-mono font-bold px-2 py-1 rounded bg-ops-surface text-blue-300 border border-gray-700">0%</span>
+                </div>
+                <div class="w-full bg-gray-800 h-2 rounded-full mt-3 overflow-hidden">
+                    <div id="kpi-ats-bar" class="bg-blue-500 h-full rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- KPI 2: Volumosos (>800L) vs Utilitários Ativos Hoje -->
+            <div id="card-kpi-volumoso" class="bg-ops-card rounded-xl p-4 border border-ops-border flex flex-col justify-between transition-colors">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Volumosos (&gt;800L) vs Utilitários</span>
+                    <div id="icon-kpi-volumoso" class="p-2 bg-amber-500/15 text-amber-400 rounded-lg">
+                        <i data-lucide="package-plus" class="w-4 h-4"></i>
+                    </div>
+                </div>
+                <div class="mt-3 flex items-baseline justify-between">
+                    <div>
+                        <span id="kpi-volumosos-total" class="text-2xl font-extrabold text-white">0</span>
+                        <span class="text-xs font-medium text-gray-400">rotas &gt;800L</span>
+                    </div>
+                    <div class="text-right">
+                        <span id="kpi-utilitarios-ativos" class="text-lg font-bold text-indigo-400">0</span>
+                        <span class="text-[11px] text-gray-400 block">utilitários ativos hoje</span>
+                    </div>
+                </div>
+                <p id="kpi-volumoso-status" class="text-xs font-medium text-gray-400 mt-2 flex items-center gap-1">
+                    Calculando capacidade...
+                </p>
+            </div>
+
+            <!-- KPI 3: Fidelizados Alocados & Match Exato -->
+            <div class="bg-ops-card rounded-xl p-4 border border-ops-border flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Qualidade & Fidelização</span>
+                    <div class="p-2 bg-emerald-500/15 text-emerald-400 rounded-lg">
+                        <i data-lucide="star" class="w-4 h-4"></i>
+                    </div>
+                </div>
+                <div class="mt-3 flex items-baseline justify-between">
+                    <div>
+                        <span id="kpi-match-taxa" class="text-2xl font-extrabold text-emerald-400">0%</span>
+                        <span class="text-xs font-medium text-gray-400 ml-1">match exato</span>
+                    </div>
+                    <span id="kpi-fidelizados-alocados" class="text-xs font-semibold text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded">
+                        ⭐ 0 fidelizados na rota
+                    </span>
+                </div>
+                <p id="kpi-match-detalhe" class="text-xs text-gray-400 mt-2">
+                    0 exatos / 0 só cidade
+                </p>
+            </div>
+
+            <!-- KPI 4: Frota Ativa Disponível Hoje -->
+            <div class="bg-ops-card rounded-xl p-4 border border-ops-border flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Livres para Escalar (Hoje)</span>
+                    <div class="p-2 bg-sky-500/15 text-sky-400 rounded-lg">
+                        <i data-lucide="user-check" class="w-4 h-4"></i>
+                    </div>
+                </div>
+                <div class="mt-3 flex items-baseline justify-between">
+                    <div>
+                        <span id="kpi-livres-total" class="text-2xl font-extrabold text-white">0</span>
+                        <span class="text-xs font-medium text-gray-400">sem AT ainda</span>
+                    </div>
+                    <div class="flex gap-1.5 text-xs font-mono font-bold">
+                        <span class="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                            Ut:<span id="kpi-livres-util">0</span>
+                        </span>
+                        <span class="px-2 py-0.5 rounded bg-gray-800 text-gray-300 border border-gray-700">
+                            Ps:<span id="kpi-livres-passeio">0</span>
+                        </span>
+                    </div>
+                </div>
+                <p class="text-xs text-gray-400 mt-2">
+                    Ativos hoje: <span id="kpi-ativos-hoje-total" class="font-semibold text-gray-200">0</span> de <span id="kpi-frota-total-geral">0</span> na base
+                </p>
+            </div>
+        </section>
+
+        <!-- GRID OPERACIONAL ABA 1: TABELA DE ATs (ESQUERDA) + MOTORISTAS ATIVOS HOJE (DIREITA) -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+            
+            <!-- COLUNA ESQUERDA (8 cols): TABELA DE ROTEIRIZAÇÃO -->
+            <div class="xl:col-span-8 bg-ops-card rounded-xl border border-ops-border overflow-hidden flex flex-col">
+                
+                <!-- Filtros da Tabela de Rotas -->
+                <div class="p-3.5 border-b border-ops-border bg-ops-surface/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button onclick="setFiltroRota('todos')" data-filtro="todos" class="filtro-rota-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white transition cursor-pointer">
+                            Todos (<span id="count-todos">0</span>)
+                        </button>
+                        <button onclick="setFiltroRota('volumosos')" data-filtro="volumosos" class="filtro-rota-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-ops-bg text-gray-300 border border-gray-700 hover:bg-gray-800 transition cursor-pointer">
+                            Volumosos &gt;800L (<span id="count-volumosos">0</span>)
+                        </button>
+                        <button onclick="setFiltroRota('pendentes')" data-filtro="pendentes" class="filtro-rota-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-ops-bg text-gray-300 border border-gray-700 hover:bg-gray-800 transition cursor-pointer">
+                            Pendentes / Alerta (<span id="count-pendentes">0</span>)
+                        </button>
+                        <button onclick="setFiltroRota('exato')" data-filtro="exato" class="filtro-rota-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-ops-bg text-gray-300 border border-gray-700 hover:bg-gray-800 transition cursor-pointer">
+                            Match Exato (<span id="count-exato">0</span>)
+                        </button>
+                    </div>
+
+                    <div class="relative w-full sm:w-56">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="busca-rota" oninput="renderizarTabelaRotas()" placeholder="Buscar AT, cidade ou bairro..." class="w-full pl-8 pr-3 py-1.5 text-xs bg-ops-bg text-white border border-gray-700 rounded-lg focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+
+                <!-- Tabela -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-ops-bg/90 border-b border-ops-border text-[11px] font-bold uppercase tracking-wider text-gray-400">
+                                <th class="py-3 px-4">AT</th>
+                                <th class="py-3 px-4">Cidade & Bairros</th>
+                                <th class="py-3 px-4">Litragem</th>
+                                <th class="py-3 px-4">Modal Exigido</th>
+                                <th class="py-3 px-4">Status Match</th>
+                                <th class="py-3 px-4 min-w-[290px]">Motorista Ativo Hoje (Ordenado por Prioridade)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-rotas-body" class="divide-y divide-ops-border text-sm">
+                            <!-- Linhas geradas via JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Rodapé da Tabela -->
+                <div class="p-3 bg-ops-bg/70 border-t border-ops-border flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400">
+                    <div class="flex flex-wrap items-center gap-4">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> Cidade + Bairro</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> Só Cidade</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Pendente / Fora de Área</span>
+                    </div>
+                    <button onclick="limparEncaixes()" class="text-gray-400 hover:text-rose-400 font-medium underline cursor-pointer">
+                        Limpar encaixes do dia
+                    </button>
+                </div>
+            </div>
+
+            <!-- COLUNA DIREITA (4 cols): MOTORISTAS ATIVOS HOJE -->
+            <aside class="xl:col-span-4 bg-ops-card rounded-xl border border-ops-border flex flex-col max-h-[820px]">
+                <div class="p-3.5 border-b border-ops-border bg-ops-surface/60">
+                    <div class="flex items-center justify-between mb-2">
+                        <h2 class="text-sm font-bold text-white flex items-center gap-2">
+                            <i data-lucide="id-card" class="w-4 h-4 text-blue-400"></i>
+                            Motoristas Ativos Hoje
+                        </h2>
+                        <span id="badge-frota-resumo" class="text-[11px] font-mono font-bold bg-gray-800 text-gray-300 border border-gray-700 px-2 py-0.5 rounded-full">
+                            0/0 Livres
+                        </span>
+                    </div>
+
+                    <div class="flex gap-2 mt-2">
+                        <div class="relative flex-1">
+                            <i data-lucide="search" class="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="busca-motorista-aba1" oninput="renderizarListaMotoristasAba1()" placeholder="Nome, ID ou região..." class="w-full pl-8 pr-2.5 py-1.5 text-xs bg-ops-bg text-white border border-gray-700 rounded-lg focus:outline-none focus:border-blue-500">
+                        </div>
+                        <select id="filtro-status-mot-aba1" onchange="renderizarListaMotoristasAba1()" class="text-xs bg-ops-bg text-gray-200 border border-gray-700 rounded-lg px-2 py-1.5 focus:outline-none focus:border-blue-500">
+                            <option value="todos">Todos Ativos</option>
+                            <option value="livres">Livres</option>
+                            <option value="fidelizados">⭐ Fidelizados</option>
+                            <option value="utilitario">Utilitários</option>
+                            <option value="passeio">Passeio</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="lista-motoristas-aba1" class="p-3 overflow-y-auto space-y-2 flex-1">
+                    <!-- Cards gerados via JS -->
+                </div>
+            </aside>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- ABA 2: ESCALA DE FOLGA & FIDELIZAÇÃO (AGENDA SEMANAL)                 -->
+    <!-- ===================================================================== -->
+    <main id="view-folgas" class="hidden flex-1 max-w-[1700px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+        <!-- Barra Superior de Controle e Equilíbrio do Hub -->
+        <div class="bg-ops-card border border-ops-border rounded-xl p-4 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+            <div>
+                <h2 class="text-base font-extrabold text-white flex items-center gap-2">
+                    <i data-lucide="shield-check" class="w-5 h-5 text-emerald-400"></i>
+                    Controle Semanal de Escala, Folgas e Fidelização
+                </h2>
+                <p class="text-xs text-gray-400 mt-0.5">
+                    Clique nas células dos dias para alternar entre <strong class="text-emerald-400">ATIVO</strong>, <strong class="text-purple-400">FOLGA MOT.</strong> (solicitada) e <strong class="text-amber-400">FOLGA HUB</strong> (equilíbrio operacional).
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-start lg:justify-end">
+                <!-- Parâmetro de Cobertura Mínima de Utilitários -->
+                <div class="flex items-center gap-2 bg-ops-bg border border-gray-700 px-3 py-1.5 rounded-lg">
+                    <label for="meta-cobertura-util" class="text-xs text-gray-300 font-medium whitespace-nowrap">Mín. Utilitários Ativos:</label>
+                    <input type="number" id="meta-cobertura-util" value="65" min="10" max="100" step="5" onchange="atualizarPainelEquilibrioHub()" class="w-14 bg-ops-surface text-white font-mono text-xs font-bold text-center rounded border border-gray-600 py-0.5 focus:outline-none focus:border-blue-500">
+                    <span class="text-xs text-gray-400 font-bold">%</span>
+                </div>
+
+                <!-- Botão Sugerir Folgas Equilibradas -->
+                <button onclick="sugerirFolgasEquilibradas()" class="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white px-3.5 py-2 rounded-lg text-xs font-bold shadow transition cursor-pointer">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                    <span>Sugerir Folgas Equilibradas</span>
+                </button>
+
+                <!-- Botão Resetar Folgas Hub -->
+                <button onclick="limparFolgasHub()" class="flex items-center gap-1.5 bg-ops-surface hover:bg-gray-800 text-gray-300 border border-gray-700 px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer" title="Remove apenas as folgas concedidas pelo Hub, mantendo as folgas fixas dos motoristas">
+                    <i data-lucide="eraser" class="w-3.5 h-3.5 text-amber-400"></i>
+                    <span>Limpar Folgas Hub</span>
+                </button>
+
+                <!-- Exportar Agenda Semanal -->
+                <button onclick="exportarEscalaFolgas()" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-lg text-xs font-bold shadow transition cursor-pointer">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>Exportar Agenda (.xlsx)</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- PAINEL DE EQUILÍBRIO DO HUB POR DIA DA SEMANA (SEG A DOM) -->
+        <section>
+            <div class="flex items-center justify-between mb-2.5">
+                <span class="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
+                    <i data-lucide="bar-chart-3" class="w-4 h-4 text-blue-400"></i>
+                    Capacidade & Cobertura Diária do Hub (Seg a Dom)
+                </span>
+                <span class="text-[11px] text-gray-400">Clique em um dia abaixo para selecioná-lo como Dia da Operação</span>
+            </div>
+            
+            <div id="grid-equilibrio-hub" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+                <!-- 7 Cards (Seg a Dom) gerados dinamicamente via JS -->
+            </div>
+        </section>
+
+        <!-- TABELA DE ALTA DENSIDADE: AGENDA SEMANAL DOS MOTORISTAS -->
+        <section class="bg-ops-card rounded-xl border border-ops-border overflow-hidden flex flex-col">
+            
+            <!-- Barra de Filtros da Aba 2 -->
+            <div class="p-3.5 border-b border-ops-border bg-ops-surface/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Busca -->
+                    <div class="relative w-full sm:w-64">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="busca-agenda" oninput="renderizarTabelaAgenda()" placeholder="Buscar ID, nome ou cidade/bairro..." class="w-full pl-8 pr-3 py-1.5 text-xs bg-ops-bg text-white border border-gray-700 rounded-lg focus:outline-none focus:border-blue-500">
+                    </div>
+
+                    <!-- Filtro Veículo -->
+                    <select id="filtro-agenda-veiculo" onchange="renderizarTabelaAgenda()" class="text-xs bg-ops-bg text-gray-200 border border-gray-700 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-blue-500">
+                        <option value="todos">Modal: Todos</option>
+                        <option value="Utilitário">Apenas Utilitários</option>
+                        <option value="Passeio">Apenas Passeio</option>
+                    </select>
+
+                    <!-- Filtro Fidelização -->
+                    <select id="filtro-agenda-fidelizado" onchange="renderizarTabelaAgenda()" class="text-xs bg-ops-bg text-gray-200 border border-gray-700 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-blue-500">
+                        <option value="todos">Fidelização: Todos</option>
+                        <option value="fidelizados">⭐ Apenas Fidelizados</option>
+                        <option value="regulares">Regulares (Não fidelizados)</option>
+                    </select>
+
+                    <!-- Filtro Status no Dia Selecionado -->
+                    <select id="filtro-agenda-status-hoje" onchange="renderizarTabelaAgenda()" class="text-xs bg-ops-bg text-gray-200 border border-gray-700 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-blue-500">
+                        <option value="todos">Status Hoje: Todos</option>
+                        <option value="ativo">Ativos no Dia Selecionado</option>
+                        <option value="folga">De Folga no Dia Selecionado</option>
+                        <option value="pendente_folga">Meta de Folgas Incompleta</option>
+                    </select>
+                </div>
+
+                <!-- Resumo da listagem filtrada -->
+                <div class="flex items-center gap-3 text-xs text-gray-400">
+                    <span>Exibindo <strong id="agenda-count-exibidos" class="text-white">0</strong> de <strong id="agenda-count-total" class="text-white">0</strong> motoristas</span>
+                </div>
+            </div>
+
+            <!-- Tabela Responsiva -->
+            <div class="overflow-x-auto max-h-[680px]">
+                <table class="w-full text-left border-collapse">
+                    <thead class="sticky top-0 z-10 bg-ops-bg border-b border-ops-border text-[11px] font-bold uppercase tracking-wider text-gray-400 shadow-sm">
+                        <tr>
+                            <th class="py-3 px-3 text-center w-12" title="Marcar/Desmarcar Motorista Fidelizado">Fidel.</th>
+                            <th class="py-3 px-3">Motorista & Região</th>
+                            <th class="py-3 px-3">Modal</th>
+                            <th class="py-3 px-2 text-center">Meta Folgas</th>
+                            <th class="py-3 px-1.5 text-center min-w-[92px]">Seg</th>
+                            <th class="py-3 px-1.5 text-center min-w-[92px]">Ter</th>
+                            <th class="py-3 px-1.5 text-center min-w-[92px]">Qua</th>
+                            <th class="py-3 px-1.5 text-center min-w-[92px]">Qui</th>
+                            <th class="py-3 px-1.5 text-center min-w-[92px]">Sex</th>
+                            <th class="py-3 px-1.5 text-center min-w-[92px]">Sáb</th>
+                            <th class="py-3 px-1.5 text-center min-w-[92px]">Dom</th>
+                            <th class="py-3 px-3 text-center">Saldo Semana</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabela-agenda-body" class="divide-y divide-ops-border/80 text-xs">
+                        <!-- Linhas geradas via JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Legenda da Agenda -->
+            <div class="p-3 bg-ops-bg/80 border-t border-ops-border flex flex-wrap items-center justify-between gap-3 text-xs text-gray-400">
+                <div class="flex flex-wrap items-center gap-4">
+                    <span class="flex items-center gap-1.5">
+                        <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold text-[10px]">ATIVO</span>
+                        Disponível para roteirizar
+                    </span>
+                    <span class="flex items-center gap-1.5">
+                        <span class="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40 font-bold text-[10px]">FOLGA MOT.</span>
+                        Folga fixa/solicitada pelo motorista
+                    </span>
+                    <span class="flex items-center gap-1.5">
+                        <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold text-[10px]">FOLGA HUB</span>
+                        Folga concedida pela operação
+                    </span>
+                </div>
+                <span class="text-[11px] text-gray-500">Dica: Clique na estrela ⭐ para priorizar o motorista na roteirização.</span>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // =========================================================================
+        // CONSTANTES E ESTADO GLOBAL
+        // =========================================================================
+        const DIAS_SEMANA = [
+            { key: 'seg', label: 'Segunda-feira', curto: 'Seg' },
+            { key: 'ter', label: 'Terça-feira', curto: 'Ter' },
+            { key: 'qua', label: 'Quarta-feira', curto: 'Qua' },
+            { key: 'qui', label: 'Quinta-feira', curto: 'Qui' },
+            { key: 'sex', label: 'Sexta-feira', curto: 'Sex' },
+            { key: 'sab', label: 'Sábado', curto: 'Sáb' },
+            { key: 'dom', label: 'Domingo', curto: 'Dom' }
+        ];
+
+        // Estados possíveis de cada dia na agenda: 'ATIVO' | 'FOLGA_MOT' | 'FOLGA_HUB'
+        const ESTADOS_AGENDA = ['ATIVO', 'FOLGA_MOT', 'FOLGA_HUB'];
+
+        let diaOperacaoAtual = 'seg';
+        let abaAtual = 'roteirizacao';
+        let filtroRotaAtual = 'todos';
+
+        // Lista de motoristas:
+        // { id, nome, veiculo ('Utilitário' | 'Passeio'), regioesTexto, regioesNorm, fidelizado (bool), metaFolgas (int), agenda: { seg, ter, qua, qui, sex, sab, dom } }
+        let motoristas = [];
+
+        // Lista de rotas do dia:
+        // { at, cidade, cidadeNorm, bairrosTexto, bairrosArray, bairrosNormArray, litragem, motoristaId }
+        let rotas = [];
+
+        // =========================================================================
+        // BASE REALISTA DE DADOS PARA DEMONSTRAÇÃO (40 MOTORISTAS + 14 ROTAS)
+        // =========================================================================
+        const REGIOES_BASE = [
+            { cidade: 'Guarulhos', bairros: ['Bonsucesso', 'Água Chata', 'Pimentas', 'Cumbica', 'Presidente Dutra', 'Centro', 'Maia', 'Macedo', 'Vila Galvão', 'Taboão'] },
+            { cidade: 'São Paulo', bairros: ['Tatuapé', 'Carrão', 'Penha', 'Cangaíba', 'Santana', 'Tucuruvi', 'Mooca', 'Belém', 'Itaquera', 'Artur Alvim', 'Vila Maria', 'Vila Guilherme'] },
+            { cidade: 'Arujá', bairros: ['Centro', 'Jordanópolis', 'Mirante', 'Barreto'] },
+            { cidade: 'Mogi das Cruzes', bairros: ['Brás Cubas', 'César de Souza', 'Centro', 'Jundiapeba'] },
+            { cidade: 'Itaquaquecetuba', bairros: ['Centro', 'Monte Belo', 'Caiuby', 'Jardim Odete'] }
+        ];
+
+        const NOMES_EXEMPLO = [
+            'Carlos Eduardo Silva', 'Marcos Vinicius Oliveira', 'Fernanda Costa Souza', 'Rafael Almeida Santos',
+            'Juliana Pereira Lima', 'Roberto Mendes Rocha', 'Anderson Ferreira Dias', 'Patrícia Gomes Martins',
+            'Lucas Henrique Barbosa', 'Tiago Nascimento Ribeiro', 'Camila Rodrigues Alves', 'Diego Moreira Castro',
+            'Bruno César Carvalho', 'Amanda Cristina Teixeira', 'Rodrigo Augusto Cardoso', 'Vanessa Lopes Correia',
+            'Felipe Gabriel Monteiro', 'Renata Soares Freitas', 'Gustavo Henrique Nunes', 'Tatiane Aparecida Araujo',
+            'Leandro Batista Moura', 'Mariana Silva Pinto', 'Eduardo José Cavalcanti', 'Larissa Fernandes Machado',
+            'Alexandre Magno Farias', 'Beatriz Helena Ramos', 'Marcelo Antônio Neves', 'Priscila Duarte Vieira',
+            'Fabiano Souza Borges', 'Aline Regina Guimarães', 'Wellington Cruz Santana', 'Daniela Cunha Rezende',
+            'Renan Costa Peixoto', 'Natália Moraes Siqueira', 'Vinícius Rocha Campos', 'Sabrina Martins Coelho',
+            'jeferson Alves Batista', 'Érica Souza Tavares', 'Maurício Lima Fonseca', 'Monique Dias Barros'
+        ];
+
+        const ROTAS_EXEMPLO = [
+            { at: 'A1', cidade: 'Guarulhos', bairros: 'Bonsucesso, Água Chata', litragem: 1140 },
+            { at: 'A2', cidade: 'São Paulo', bairros: 'Tatuapé, Carrão', litragem: 960 },
+            { at: 'A3', cidade: 'Guarulhos', bairros: 'Centro, Maia, Macedo', litragem: 630 },
+            { at: 'B1', cidade: 'São Paulo', bairros: 'Santana, Tucuruvi', litragem: 890 },
+            { at: 'B2', cidade: 'Guarulhos', bairros: 'Cumbica, Presidente Dutra', litragem: 550 },
+            { at: 'B3', cidade: 'São Paulo', bairros: 'Mooca, Belém', litragem: 480 },
+            { at: 'C1', cidade: 'Arujá', bairros: 'Centro, Jordanópolis', litragem: 1050 },
+            { at: 'C2', cidade: 'Guarulhos', bairros: 'Vila Galvão, Taboão', litragem: 710 },
+            { at: 'C3', cidade: 'São Paulo', bairros: 'Itaquera, Artur Alvim', litragem: 690 },
+            { at: 'D1', cidade: 'São Paulo', bairros: 'Vila Maria, Vila Guilherme', litragem: 845 },
+            { at: 'D2', cidade: 'São Paulo', bairros: 'Penha, Cangaíba', litragem: 590 },
+            { at: 'D3', cidade: 'Guarulhos', bairros: 'Pimentas, Bonsucesso', litragem: 820 },
+            { at: 'E1', cidade: 'Mogi das Cruzes', bairros: 'Brás Cubas, Centro', litragem: 910 },
+            { at: 'E2', cidade: 'Itaquaquecetuba', bairros: 'Centro, Monte Belo', litragem: 640 }
+        ];
+
+        // =========================================================================
+        // UTILITÁRIOS
+        // =========================================================================
+        function normalizarTexto(str) {
+            if (!str) return '';
+            return String(str)
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .trim();
+        }
+
+        function classificarVeiculo(textoVeiculo) {
+            const norm = normalizarTexto(textoVeiculo);
+            if (norm.includes('util') || norm.includes('fiorino') || norm.includes('van') || norm.includes('kangoo') || norm.includes('doblo') || norm.includes('kombi') || norm.includes('hr') || norm.includes('ducato') || norm.includes('master')) {
+                return 'Utilitário';
+            }
+            return 'Passeio';
+        }
+
+        function mostrarToast(mensagem, tipo = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const estilos = {
+                success: 'bg-emerald-600 text-white border-emerald-400',
+                warning: 'bg-amber-600 text-white border-amber-400',
+                error: 'bg-rose-600 text-white border-rose-400',
+                info: 'bg-blue-600 text-white border-blue-400'
+            };
+
+            toast.className = `${estilos[tipo] || estilos.info} border px-4 py-2.5 rounded-xl shadow-xl text-xs sm:text-sm font-semibold flex items-center gap-2 pointer-events-auto transform transition-all duration-300 translate-y-2 opacity-0`;
+            toast.innerHTML = `<span>${mensagem}</span>`;
+            container.appendChild(toast);
+            
+            requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function criarAgendaPadrao(index) {
+            // Gera uma escala inicial realista onde a maioria já tem 1 ou 2 folgas distribuídas
+            const agenda = { seg: 'ATIVO', ter: 'ATIVO', qua: 'ATIVO', qui: 'ATIVO', sex: 'ATIVO', sab: 'ATIVO', dom: 'ATIVO' };
+            const chaves = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];
+            
+            // Folga fixa solicitada pelo motorista (ex: domingo ou quarta)
+            const diaFolgaMot = chaves[(index * 3 + 6) % 7];
+            agenda[diaFolgaMot] = 'FOLGA_MOT';
+
+            // Metade da frota já começa com a 2ª folga (FOLGA_HUB), a outra metade fica com 1/2 para demonstrar o botão 'Sugerir Folgas Equilibradas'
+            if (index % 2 === 0) {
+                const diaFolgaHub = chaves[(index * 2 + 1) % 7];
+                if (diaFolgaHub !== diaFolgaMot) {
+                    agenda[diaFolgaHub] = 'FOLGA_HUB';
+                }
+            }
+            return agenda;
+        }
+
+        function gerarListaMotoristasSintetica(quantidade) {
+            const lista = [];
+            for (let i = 0; i < quantidade; i++) {
+                const nomeBase = NOMES_EXEMPLO[i % NOMES_EXEMPLO.length];
+                const sufixo = i >= NOMES_EXEMPLO.length ? ` ${Math.floor(i / NOMES_EXEMPLO.length) + 1}` : '';
+                const nomeFormatado = (nomeBase.charAt(0).toUpperCase() + nomeBase.slice(1)) + sufixo;
+                
+                // ~42% Utilitários, ~58% Passeio
+                const isUtilitario = (i % 5 === 0 || i % 5 === 1);
+                const regiaoObj = REGIOES_BASE[i % REGIOES_BASE.length];
+                const b1 = regiaoObj.bairros[i % regiaoObj.bairros.length];
+                const b2 = regiaoObj.bairros[(i + 2) % regiaoObj.bairros.length];
+                const regioesTexto = `${regiaoObj.cidade} - ${b1}, ${b2}`;
+
+                // ~35% dos motoristas marcados como Fidelizados
+                const fidelizado = (i % 3 === 0);
+
+                lista.push({
+                    id: `DRV-${1001 + i}`,
+                    nome: nomeFormatado,
+                    veiculo: isUtilitario ? 'Utilitário' : 'Passeio',
+                    regioesTexto,
+                    regioesNorm: normalizarTexto(regioesTexto),
+                    fidelizado,
+                    metaFolgas: 2,
+                    agenda: criarAgendaPadrao(i)
+                });
+            }
+            return lista;
+        }
+
+        // =========================================================================
+        // INICIALIZAÇÃO E SIMULAÇÃO DE 150 MOTORISTAS
+        // =========================================================================
+        function carregarDadosIniciais(notificar = false) {
+            motoristas = gerarListaMotoristasSintetica(40);
+            rotas = ROTAS_EXEMPLO.map(r => ({
+                at: r.at,
+                cidade: r.cidade,
+                cidadeNorm: normalizarTexto(r.cidade),
+                bairrosTexto: r.bairros,
+                bairrosArray: r.bairros.split(',').map(b => b.trim()).filter(Boolean),
+                bairrosNormArray: r.bairros.split(',').map(b => normalizarTexto(b)).filter(Boolean),
+                litragem: Number(r.litragem),
+                motoristaId: null
+            }));
+
+            autoEncaixarTudo(false);
+            if (notificar) {
+                mostrarToast('Base padrão de 40 motoristas e 14 rotas restaurada.', 'info');
+            }
+        }
+
+        function simularFrota150() {
+            motoristas = gerarListaMotoristasSintetica(150);
+            autoEncaixarTudo(false);
+            mostrarToast('Frota expandida para 150 motoristas com agendas semanais geradas!', 'success');
+        }
+
+        // =========================================================================
+        // NAVEGAÇÃO ENTRE ABAS & SELETOR GLOBAL DE DIA
+        // =========================================================================
+        function trocarAba(novaAba) {
+            abaAtual = novaAba;
+            const viewRot = document.getElementById('view-roteirizacao');
+            const viewFol = document.getElementById('view-folgas');
+            const btnRot = document.getElementById('tab-btn-roteirizacao');
+            const btnFol = document.getElementById('tab-btn-folgas');
+
+            if (novaAba === 'roteirizacao') {
+                viewRot.classList.remove('hidden');
+                viewFol.classList.add('hidden');
+                btnRot.className = 'flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-t border-x transition cursor-pointer bg-ops-card text-blue-400 border-ops-border border-b-ops-card -mb-px';
+                btnFol.className = 'flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-t border-x border-transparent text-gray-400 hover:text-gray-200 hover:bg-ops-card/40 transition cursor-pointer';
+            } else {
+                viewRot.classList.add('hidden');
+                viewFol.classList.remove('hidden');
+                btnFol.className = 'flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-t border-x transition cursor-pointer bg-ops-card text-emerald-400 border-ops-border border-b-ops-card -mb-px';
+                btnRot.className = 'flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-t border-x border-transparent text-gray-400 hover:text-gray-200 hover:bg-ops-card/40 transition cursor-pointer';
+            }
+            atualizarInterfaceCompleta();
+        }
+
+        function alterarDiaOperacao(novoDia) {
+            diaOperacaoAtual = novoDia;
+            document.getElementById('seletor-dia-global').value = novoDia;
+
+            // Desaloca motoristas que estão de FOLGA neste novo dia selecionado
+            let removidosPorFolga = 0;
+            rotas.forEach(r => {
+                if (!r.motoristaId) return;
+                const mot = motoristas.find(m => m.id === r.motoristaId);
+                if (!mot || mot.agenda[diaOperacaoAtual] !== 'ATIVO') {
+                    r.motoristaId = null;
+                    removidosPorFolga++;
+                }
+            });
+
+            atualizarInterfaceCompleta();
+
+            const diaObj = DIAS_SEMANA.find(d => d.key === novoDia);
+            if (removidosPorFolga > 0) {
+                mostrarToast(`Dia alterado para ${diaObj.label}. ${removidosPorFolga} rota(s) liberada(s) pois o motorista está de folga hoje.`, 'warning');
+            } else {
+                mostrarToast(`Operação sincronizada para ${diaObj.label}.`, 'info');
+            }
+        }
+
+        // =========================================================================
+        // IMPORTAÇÃO DE PLANILHAS EXCEL / CSV (SHEETJS)
+        // =========================================================================
+        function handleFileUpload(event, tipo) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const json = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+
+                    if (!json || json.length === 0) {
+                        mostrarToast('A planilha selecionada está vazia.', 'error');
+                        return;
+                    }
+
+                    if (tipo === 'motoristas') {
+                        processarPlanilhaMotoristas(json);
+                    } else if (tipo === 'romaneio') {
+                        processarPlanilhaRomaneio(json);
+                    }
+                } catch (err) {
+                    console.error(err);
+                    mostrarToast('Erro ao processar o arquivo Excel/CSV.', 'error');
+                } finally {
+                    event.target.value = '';
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function encontrarChaveColuna(objeto, palavrasChave) {
+            const chaves = Object.keys(objeto);
+            for (const kw of palavrasChave) {
+                const encontrada = chaves.find(k => normalizarTexto(k).includes(kw));
+                if (encontrada) return encontrada;
+            }
+            return null;
+        }
+
+        function parseEstadoAgendaImportado(valor) {
+            const v = normalizarTexto(valor);
+            if (v.includes('mot')) return 'FOLGA_MOT';
+            if (v.includes('hub') || v.includes('folga') || v === 'f' || v === 'off') return 'FOLGA_HUB';
+            return 'ATIVO';
+        }
+
+        function processarPlanilhaMotoristas(rows) {
+            const sample = rows[0];
+            const colId = encontrarChaveColuna(sample, ['id', 'codigo', 'driver']);
+            const colNome = encontrarChaveColuna(sample, ['nome', 'motorista']);
+            const colCarro = encontrarChaveColuna(sample, ['carro', 'veiculo', 'modal', 'tipo']);
+            const colRegiao = encontrarChaveColuna(sample, ['cidade', 'bairro', 'regiao', 'area']);
+            const colFidel = encontrarChaveColuna(sample, ['fidel', 'preferenc', 'vip']);
+            const colMeta = encontrarChaveColuna(sample, ['meta', 'folgas']);
+
+            // Colunas opcionais dos dias da semana
+            const colsDias = {};
+            DIAS_SEMANA.forEach(d => {
+                colsDias[d.key] = encontrarChaveColuna(sample, [d.key, normalizarTexto(d.curto)]);
+            });
+
+            if (!colNome) {
+                mostrarToast('Coluna de Nome do Motorista não identificada.', 'error');
+                return;
+            }
+
+            motoristas = rows.map((row, idx) => {
+                const id = colId && row[colId] ? String(row[colId]).trim() : `DRV-${1001 + idx}`;
+                const nome = String(row[colNome] || 'Sem Nome').trim();
+                const veiculo = classificarVeiculo(colCarro ? row[colCarro] : 'Passeio');
+                const regioesTexto = colRegiao ? String(row[colRegiao] || 'Geral').trim() : 'Geral';
+                
+                const fidelRaw = colFidel ? normalizarTexto(row[colFidel]) : '';
+                const fidelizado = ['sim', 's', '1', 'true', 'yes', 'fidelizado', '⭐'].includes(fidelRaw);
+                const metaFolgas = colMeta && !isNaN(parseInt(row[colMeta])) ? parseInt(row[colMeta]) : 2;
+
+                const agenda = {};
+                DIAS_SEMANA.forEach(d => {
+                    const c = colsDias[d.key];
+                    agenda[d.key] = c ? parseEstadoAgendaImportado(row[c]) : 'ATIVO';
+                });
+
+                return {
+                    id,
+                    nome,
+                    veiculo,
+                    regioesTexto,
+                    regioesNorm: normalizarTexto(regioesTexto),
+                    fidelizado,
+                    metaFolgas,
+                    agenda
+                };
+            });
+
+            // Validar alocações existentes
+            rotas.forEach(r => {
+                if (!r.motoristaId) return;
+                const mot = motoristas.find(m => m.id === r.motoristaId);
+                if (!mot || mot.agenda[diaOperacaoAtual] !== 'ATIVO') {
+                    r.motoristaId = null;
+                }
+            });
+
+            atualizarInterfaceCompleta();
+            mostrarToast(`${motoristas.length} motoristas importados com sucesso!`, 'success');
+        }
+
+        function processarPlanilhaRomaneio(rows) {
+            const sample = rows[0];
+            const colAt = encontrarChaveColuna(sample, ['at', 'rota', 'cluster', 'gaiola']);
+            const colCidade = encontrarChaveColuna(sample, ['cidade', 'municipio']);
+            const colBairros = encontrarChaveColuna(sample, ['bairro', 'regiao', 'setor']);
+            const colLitragem = encontrarChaveColuna(sample, ['litragem', 'volume', 'litros', 'vol', 'cubagem']);
+
+            if (!colAt && !colCidade) {
+                mostrarToast('Colunas AT ou Cidade não identificadas no romaneio.', 'error');
+                return;
+            }
+
+            rotas = rows.map((row, idx) => {
+                const at = colAt && row[colAt] ? String(row[colAt]).trim() : `AT-${idx + 1}`;
+                const cidade = colCidade ? String(row[colCidade] || '').trim() : 'Não informada';
+                const bairrosTexto = colBairros ? String(row[colBairros] || '').trim() : '';
+                
+                let litragemRaw = colLitragem ? String(row[colLitragem]).replace(',', '.') : '0';
+                let litragem = parseFloat(litragemRaw.replace(/[^0-9.]/g, '')) || 0;
+
+                return {
+                    at,
+                    cidade,
+                    cidadeNorm: normalizarTexto(cidade),
+                    bairrosTexto,
+                    bairrosArray: bairrosTexto.split(/[,;/]/).map(b => b.trim()).filter(Boolean),
+                    bairrosNormArray: bairrosTexto.split(/[,;/]/).map(b => normalizarTexto(b)).filter(Boolean),
+                    litragem,
+                    motoristaId: null
+                };
+            });
+
+            atualizarInterfaceCompleta();
+            mostrarToast(`${rotas.length} rotas (ATs) importadas do romaneio!`, 'success');
+        }
+
+        // =========================================================================
+        // MOTOR DE COMPATIBILIDADE & ROTEIRIZAÇÃO (ABA 1)
+        // =========================================================================
+        function getMotoristasAtivosHoje() {
+            return motoristas.filter(m => m.agenda[diaOperacaoAtual] === 'ATIVO');
+        }
+
+        function avaliarCompatibilidade(rota, motorista) {
+            if (!motorista) {
+                return { status: 'pendente', score: 0, label: 'Pendente', cor: 'red', motivo: 'Nenhum motorista alocado' };
+            }
+
+            if (motorista.agenda[diaOperacaoAtual] !== 'ATIVO') {
+                return { status: 'folga', score: -500, label: 'De Folga Hoje', cor: 'red', motivo: 'Motorista escalado de folga neste dia' };
+            }
+
+            const exigeUtilitario = rota.litragem > 800;
+            const veiculoOk = !exigeUtilitario || motorista.veiculo === 'Utilitário';
+
+            if (!veiculoOk) {
+                return {
+                    status: 'incompativel',
+                    score: -200,
+                    label: 'Modal Incompatível',
+                    cor: 'red',
+                    motivo: 'Rota >800L exige Utilitário'
+                };
+            }
+
+            const bateCidade = rota.cidadeNorm && motorista.regioesNorm.includes(rota.cidadeNorm);
+            const bateBairro = rota.bairrosNormArray.some(b => b.length > 2 && motorista.regioesNorm.includes(b));
+
+            // Bônus de prioridade para motoristas fidelizados
+            const bonusFidel = motorista.fidelizado ? 25 : 0;
+
+            if (bateCidade && bateBairro) {
+                return {
+                    status: 'exato',
+                    score: 100 + bonusFidel,
+                    label: 'Match Exato',
+                    cor: 'green',
+                    motivo: 'Modal OK + Cidade e Bairro atendidos'
+                };
+            }
+
+            if (bateBairro) {
+                return {
+                    status: 'exato',
+                    score: 90 + bonusFidel,
+                    label: 'Match Bairro',
+                    cor: 'green',
+                    motivo: 'Modal OK + Bairro atendido'
+                };
+            }
+
+            if (bateCidade) {
+                return {
+                    status: 'parcial',
+                    score: 60 + bonusFidel,
+                    label: 'Só Cidade',
+                    cor: 'yellow',
+                    motivo: 'Modal OK + Atende a Cidade'
+                };
+            }
+
+            return {
+                status: 'fora_area',
+                score: 20 + (motorista.fidelizado ? 10 : 0),
+                label: 'Fora de Área',
+                cor: 'red',
+                motivo: 'Modal OK, mas região diferente do cadastro'
+            };
+        }
+
+        function autoEncaixarTudo(notificar = true) {
+            rotas.forEach(r => r.motoristaId = null);
+            const alocados = new Set();
+            const ativosHoje = getMotoristasAtivosHoje();
+
+            // Prioridade de rotas: Volumosas (>800L) primeiro, depois maior litragem
+            const indicesOrdenados = rotas
+                .map((_, idx) => idx)
+                .sort((a, b) => {
+                    const volA = rotas[a].litragem > 800 ? 1 : 0;
+                    const volB = rotas[b].litragem > 800 ? 1 : 0;
+                    if (volB !== volA) return volB - volA;
+                    return rotas[b].litragem - rotas[a].litragem;
+                });
+
+            indicesOrdenados.forEach(idx => {
+                const rota = rotas[idx];
+                const exigeUtilitario = rota.litragem > 800;
+
+                const candidatos = ativosHoje
+                    .filter(m => !alocados.has(m.id))
+                    .map(m => ({
+                        motorista: m,
+                        aval: avaliarCompatibilidade(rota, m)
+                    }))
+                    .filter(item => item.aval.score > 0);
+
+                if (candidatos.length === 0) return;
+
+                candidatos.sort((a, b) => {
+                    let scoreA = a.aval.score;
+                    let scoreB = b.aval.score;
+
+                    // Poupar Utilitários em rotas <= 800L
+                    if (!exigeUtilitario) {
+                        if (a.motorista.veiculo === 'Passeio') scoreA += 12;
+                        if (b.motorista.veiculo === 'Passeio') scoreB += 12;
+                    }
+                    return scoreB - scoreA;
+                });
+
+                // Encaixa se houver pelo menos aderência de Cidade (score >= 60)
+                if (candidatos[0].aval.score >= 60) {
+                    rota.motoristaId = candidatos[0].motorista.id;
+                    alocados.add(candidatos[0].motorista.id);
+                }
+            });
+
+            atualizarInterfaceCompleta();
+
+            if (notificar) {
+                const encaixadas = rotas.filter(r => r.motoristaId !== null).length;
+                mostrarToast(`Auto-Encaixe concluído: ${encaixadas}/${rotas.length} ATs preenchidas com frota ativa!`, 'success');
+            }
+        }
+
+        function limparEncaixes() {
+            rotas.forEach(r => r.motoristaId = null);
+            atualizarInterfaceCompleta();
+            mostrarToast('Encaixes do dia limpos.', 'info');
+        }
+
+        function selecionarMotoristaNaRota(indexRota, novoMotoristaId) {
+            if (!novoMotoristaId) {
+                rotas[indexRota].motoristaId = null;
+                atualizarInterfaceCompleta();
+                return;
+            }
+
+            const rota = rotas[indexRota];
+            const motorista = motoristas.find(m => m.id === novoMotoristaId);
+
+            if (rota.litragem > 800 && motorista && motorista.veiculo !== 'Utilitário') {
+                mostrarToast(`Bloqueado: ${motorista.nome} dirige Passeio e a AT ${rota.at} possui ${rota.litragem}L (>800L).`, 'error');
+                atualizarInterfaceCompleta();
+                return;
+            }
+
+            rotas.forEach((r, idx) => {
+                if (idx !== indexRota && r.motoristaId === novoMotoristaId) {
+                    r.motoristaId = null;
+                    mostrarToast(`${motorista.nome} movido da AT ${r.at} para a AT ${rota.at}.`, 'warning');
+                }
+            });
+
+            rota.motoristaId = novoMotoristaId;
+            atualizarInterfaceCompleta();
+        }
+
+        // =========================================================================
+        // LÓGICA DA ABA 2: AGENDA SEMANAL, FOLGAS E FIDELIZAÇÃO
+        // =========================================================================
+        function alternarStatusDiaMotorista(motoristaId, diaKey) {
+            const mot = motoristas.find(m => m.id === motoristaId);
+            if (!mot) return;
+
+            const atual = mot.agenda[diaKey];
+            const proximoIdx = (ESTADOS_AGENDA.indexOf(atual) + 1) % ESTADOS_AGENDA.length;
+            const proximoEstado = ESTADOS_AGENDA[proximoIdx];
+            mot.agenda[diaKey] = proximoEstado;
+
+            // Se o motorista entrou de folga no dia atual da operação, remove da AT se estiver alocado
+            if (diaKey === diaOperacaoAtual && proximoEstado !== 'ATIVO') {
+                rotas.forEach(r => {
+                    if (r.motoristaId === motoristaId) {
+                        r.motoristaId = null;
+                        mostrarToast(`${mot.nome} entrou de folga e foi liberado da AT ${r.at}.`, 'warning');
+                    }
+                });
+            }
+
+            atualizarInterfaceCompleta();
+        }
+
+        function alternarFidelizacao(motoristaId) {
+            const mot = motoristas.find(m => m.id === motoristaId);
+            if (!mot) return;
+            mot.fidelizado = !mot.fidelizado;
+            atualizarInterfaceCompleta();
+        }
+
+        function alterarMetaFolgas(motoristaId, novaMeta) {
+            const mot = motoristas.find(m => m.id === motoristaId);
+            if (!mot) return;
+            const val = Math.max(0, Math.min(7, parseInt(novaMeta) || 0));
+            mot.metaFolgas = val;
+            atualizarInterfaceCompleta();
+        }
+
+        function contarFolgasSemana(motorista) {
+            let folgasMot = 0;
+            let folgasHub = 0;
+            DIAS_SEMANA.forEach(d => {
+                if (motorista.agenda[d.key] === 'FOLGA_MOT') folgasMot++;
+                if (motorista.agenda[d.key] === 'FOLGA_HUB') folgasHub++;
+            });
+            return {
+                folgasMot,
+                folgasHub,
+                totalFolgas: folgasMot + folgasHub,
+                diasAtivos: 7 - (folgasMot + folgasHub)
+            };
+        }
+
+        function limparFolgasHub() {
+            motoristas.forEach(m => {
+                DIAS_SEMANA.forEach(d => {
+                    if (m.agenda[d.key] === 'FOLGA_HUB') {
+                        m.agenda[d.key] = 'ATIVO';
+                    }
+                });
+            });
+            atualizarInterfaceCompleta();
+            mostrarToast('Todas as FOLGAS HUB foram resetadas para ATIVO.', 'info');
+        }
+
+        function sugerirFolgasEquilibradas() {
+            // Preenche as folgas restantes (FOLGA_HUB) até atingir a metaFolgas de cada motorista,
+            // sempre escolhendo os dias da semana onde o Hub tem MAIOR sobra percentual daquele modal (Utilitário ou Passeio).
+            const totalUtil = motoristas.filter(m => m.veiculo === 'Utilitário').length || 1;
+            const totalPasseio = motoristas.filter(m => m.veiculo === 'Passeio').length || 1;
+
+            // Ordena motoristas para processar primeiro os regulares e depois os fidelizados (garantindo melhor cobertura aos fidelizados)
+            const ordenados = [...motoristas].sort((a, b) => (a.fidelizado === b.fidelizado ? 0 : a.fidelizado ? 1 : -1));
+
+            let folgasAdicionadas = 0;
+
+            ordenados.forEach(mot => {
+                let contagem = contarFolgasSemana(mot);
+                let faltam = mot.metaFolgas - contagem.totalFolgas;
+
+                while (faltam > 0) {
+                    // Calcular disponibilidade atual do modal do motorista em cada dia da semana
+                    let melhorDia = null;
+                    let maiorSobra = -1;
+
+                    DIAS_SEMANA.forEach(d => {
+                        if (mot.agenda[d.key] !== 'ATIVO') return; // já está de folga nesse dia
+
+                        const ativosNoDiaMesmoModal = motoristas.filter(m => m.veiculo === mot.veiculo && m.agenda[d.key] === 'ATIVO').length;
+                        const totalModal = mot.veiculo === 'Utilitário' ? totalUtil : totalPasseio;
+                        const taxaAtiva = ativosNoDiaMesmoModal / totalModal;
+
+                        if (taxaAtiva > maiorSobra) {
+                            maiorSobra = taxaAtiva;
+                            melhorDia = d.key;
+                        }
+                    });
+
+                    if (!melhorDia) break;
+
+                    mot.agenda[melhorDia] = 'FOLGA_HUB';
+                    folgasAdicionadas++;
+                    faltam--;
+                }
+            });
+
+            // Sincronizar rotas do dia atual caso alguém tenha recebido folga hoje
+            rotas.forEach(r => {
+                if (!r.motoristaId) return;
+                const mot = motoristas.find(m => m.id === r.motoristaId);
+                if (!mot || mot.agenda[diaOperacaoAtual] !== 'ATIVO') {
+                    r.motoristaId = null;
+                }
+            });
+
+            atualizarInterfaceCompleta();
+            mostrarToast(`${folgasAdicionadas} folga(s) de equilíbrio distribuída(s) nos dias de maior sobra do Hub!`, 'success');
+        }
+
+        // =========================================================================
+        // RENDERIZAÇÃO COMPLETA DA INTERFACE
+        // =========================================================================
+        function atualizarInterfaceCompleta() {
+            const diaObj = DIAS_SEMANA.find(d => d.key === diaOperacaoAtual);
+            document.getElementById('label-dia-banner').textContent = diaObj.label;
+
+            const ativosHoje = getMotoristasAtivosHoje();
+            const deFolgaHoje = motoristas.length - ativosHoje.length;
+            document.getElementById('badge-folgas-ocultas').innerHTML = `
+                <i data-lucide="user-minus" class="w-3.5 h-3.5"></i>
+                <span><strong>${deFolgaHoje}</strong> motorista(s) de folga hoje ocultos</span>
+            `;
+
+            const encaixadas = rotas.filter(r => r.motoristaId !== null).length;
+            document.getElementById('badge-tab-ats').textContent = `${encaixadas}/${rotas.length}`;
+            document.getElementById('badge-tab-frota').textContent = `${motoristas.length} mot.`;
+
+            atualizarKPIsAba1();
+            renderizarTabelaRotas();
+            renderizarListaMotoristasAba1();
+
+            atualizarPainelEquilibrioHub();
+            renderizarTabelaAgenda();
+
+            lucide.createIcons();
+        }
+
+        function atualizarKPIsAba1() {
+            const totalATs = rotas.length;
+            const atsEncaixadas = rotas.filter(r => r.motoristaId !== null).length;
+            const perc = totalATs > 0 ? Math.round((atsEncaixadas / totalATs) * 100) : 0;
+
+            document.getElementById('kpi-ats-encaixadas').textContent = atsEncaixadas;
+            document.getElementById('kpi-ats-total').textContent = totalATs;
+            document.getElementById('kpi-ats-percent').textContent = `${perc}%`;
+            document.getElementById('kpi-ats-bar').style.width = `${perc}%`;
+
+            const ativosHoje = getMotoristasAtivosHoje();
+            const rotasVolumosas = rotas.filter(r => r.litragem > 800).length;
+            const utilitariosAtivosHoje = ativosHoje.filter(m => m.veiculo === 'Utilitário').length;
+
+            document.getElementById('kpi-volumosos-total').textContent = rotasVolumosas;
+            document.getElementById('kpi-utilitarios-ativos').textContent = utilitariosAtivosHoje;
+
+            const cardVol = document.getElementById('card-kpi-volumoso');
+            const iconVol = document.getElementById('icon-kpi-volumoso');
+            const statusVol = document.getElementById('kpi-volumoso-status');
+
+            if (rotasVolumosas > utilitariosAtivosHoje) {
+                const deficit = rotasVolumosas - utilitariosAtivosHoje;
+                cardVol.classList.add('border-rose-500/60', 'bg-rose-950/20');
+                iconVol.className = 'p-2 bg-rose-500/20 text-rose-400 rounded-lg';
+                statusVol.className = 'text-xs font-bold text-rose-400 mt-2 flex items-center gap-1';
+                statusVol.innerHTML = `<i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> Déficit de ${deficit} utilitário(s) hoje! Revise folgas.`;
+            } else {
+                cardVol.classList.remove('border-rose-500/60', 'bg-rose-950/20');
+                iconVol.className = 'p-2 bg-amber-500/15 text-amber-400 rounded-lg';
+                statusVol.className = 'text-xs font-medium text-emerald-400 mt-2 flex items-center gap-1';
+                statusVol.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5"></i> Cobertura OK (${utilitariosAtivosHoje - rotasVolumosas} utilitários de folga)`;
+            }
+
+            // Match e Fidelizados
+            let qtdExatos = 0;
+            let qtdSoCidade = 0;
+            let qtdFidelizadosAlocados = 0;
+
+            rotas.forEach(r => {
+                if (!r.motoristaId) return;
+                const mot = motoristas.find(m => m.id === r.motoristaId);
+                if (!mot) return;
+                if (mot.fidelizado) qtdFidelizadosAlocados++;
+                const aval = avaliarCompatibilidade(r, mot);
+                if (aval.status === 'exato') qtdExatos++;
+                if (aval.status === 'parcial') qtdSoCidade++;
+            });
+
+            const taxaExato = atsEncaixadas > 0 ? Math.round((qtdExatos / atsEncaixadas) * 100) : 0;
+            document.getElementById('kpi-match-taxa').textContent = `${taxaExato}%`;
+            document.getElementById('kpi-fidelizados-alocados').textContent = `⭐ ${qtdFidelizadosAlocados} fidelizado(s) na rota`;
+            document.getElementById('kpi-match-detalhe').textContent = `${qtdExatos} exatos / ${qtdSoCidade} só cidade`;
+
+            // Livres hoje
+            const idsAlocados = new Set(rotas.map(r => r.motoristaId).filter(Boolean));
+            const livresHoje = ativosHoje.filter(m => !idsAlocados.has(m.id));
+            const livresUtil = livresHoje.filter(m => m.veiculo === 'Utilitário').length;
+            const livresPasseio = livresHoje.filter(m => m.veiculo === 'Passeio').length;
+
+            document.getElementById('kpi-livres-total').textContent = livresHoje.length;
+            document.getElementById('kpi-livres-util').textContent = livresUtil;
+            document.getElementById('kpi-livres-passeio').textContent = livresPasseio;
+            document.getElementById('kpi-ativos-hoje-total').textContent = ativosHoje.length;
+            document.getElementById('kpi-frota-total-geral').textContent = motoristas.length;
+            document.getElementById('badge-frota-resumo').textContent = `${livresHoje.length}/${ativosHoje.length} Livres`;
+
+            // Contadores filtros Aba 1
+            document.getElementById('count-todos').textContent = totalATs;
+            document.getElementById('count-volumosos').textContent = rotasVolumosas;
+            const pendentesCount = rotas.filter(r => {
+                if (!r.motoristaId) return true;
+                const mot = motoristas.find(m => m.id === r.motoristaId);
+                return avaliarCompatibilidade(r, mot).cor === 'red';
+            }).length;
+            document.getElementById('count-pendentes').textContent = pendentesCount;
+            document.getElementById('count-exato').textContent = qtdExatos;
+        }
+
+        function setFiltroRota(novoFiltro) {
+            filtroRotaAtual = novoFiltro;
+            document.querySelectorAll('.filtro-rota-btn').forEach(btn => {
+                if (btn.dataset.filtro === novoFiltro) {
+                    btn.className = 'filtro-rota-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white transition cursor-pointer';
+                } else {
+                    btn.className = 'filtro-rota-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-ops-bg text-gray-300 border border-gray-700 hover:bg-gray-800 transition cursor-pointer';
+                }
+            });
+            renderizarTabelaRotas();
+            lucide.createIcons();
+        }
+
+        function renderizarTabelaRotas() {
+            const tbody = document.getElementById('tabela-rotas-body');
+            const termoBusca = normalizarTexto(document.getElementById('busca-rota').value);
+            const ativosHoje = getMotoristasAtivosHoje();
+            const idsAlocados = new Set(rotas.map(r => r.motoristaId).filter(Boolean));
+
+            tbody.innerHTML = '';
+
+            const rotasFiltradas = rotas.map((r, originalIndex) => ({ r, originalIndex })).filter(({ r }) => {
+                const mot = r.motoristaId ? motoristas.find(m => m.id === r.motoristaId) : null;
+                const aval = avaliarCompatibilidade(r, mot);
+
+                if (filtroRotaAtual === 'volumosos' && r.litragem <= 800) return false;
+                if (filtroRotaAtual === 'pendentes' && r.motoristaId && aval.cor !== 'red') return false;
+                if (filtroRotaAtual === 'exato' && aval.status !== 'exato') return false;
+
+                if (termoBusca) {
+                    const txt = normalizarTexto(`${r.at} ${r.cidade} ${r.bairrosTexto} ${mot ? mot.nome : ''}`);
+                    if (!txt.includes(termoBusca)) return false;
+                }
+                return true;
+            });
+
+            if (rotasFiltradas.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-gray-500 text-xs">Nenhuma rota encontrada para o filtro selecionado.</td></tr>`;
+                return;
+            }
+
+            rotasFiltradas.forEach(({ r, originalIndex }) => {
+                const isVolumoso = r.litragem > 800;
+                const motoristaAtual = r.motoristaId ? motoristas.find(m => m.id === r.motoristaId) : null;
+                const aval = avaliarCompatibilidade(r, motoristaAtual);
+
+                let semaforoHTML = '';
+                if (aval.cor === 'green') {
+                    semaforoHTML = `<span title="${aval.motivo}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>${aval.label}</span>`;
+                } else if (aval.cor === 'yellow') {
+                    semaforoHTML = `<span title="${aval.motivo}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30"><span class="w-2 h-2 rounded-full bg-amber-400"></span>${aval.label}</span>`;
+                } else {
+                    semaforoHTML = `<span title="${aval.motivo}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/30"><span class="w-2 h-2 rounded-full bg-rose-400"></span>${aval.label}</span>`;
+                }
+
+                // Ordenar apenas motoristas ATIVOS HOJE para o dropdown
+                const opcoes = ativosHoje.map(m => {
+                    const comp = avaliarCompatibilidade(r, m);
+                    const jaAlocadoEmOutra = idsAlocados.has(m.id) && m.id !== r.motoristaId;
+                    const bloqueado = isVolumoso && m.veiculo !== 'Utilitário';
+
+                    let rank = comp.score;
+                    if (jaAlocadoEmOutra) rank -= 60;
+                    if (bloqueado) rank -= 300;
+
+                    return { m, comp, jaAlocadoEmOutra, bloqueado, rank };
+                }).sort((a, b) => b.rank - a.rank);
+
+                let optionsHTML = `<option value="">-- Selecione motorista ativo (${ativosHoje.length} disp.) --</option>`;
+                opcoes.forEach(({ m, comp, jaAlocadoEmOutra, bloqueado }) => {
+                    const selected = m.id === r.motoristaId ? 'selected' : '';
+                    const disabled = bloqueado ? 'disabled' : '';
+                    const fidelTag = m.fidelizado ? '⭐ ' : '';
+
+                    let statusTag = '';
+                    if (bloqueado) statusTag = '🚫 BLOQUEADO (Passeio)';
+                    else if (comp.status === 'exato') statusTag = '🟢 Exato';
+                    else if (comp.status === 'parcial') statusTag = '🟡 Cidade';
+                    else statusTag = '⚪ Outra Área';
+
+                    const alocTag = jaAlocadoEmOutra ? ' [Em outra AT]' : '';
+                    optionsHTML += `<option value="${m.id}" ${selected} ${disabled}>${statusTag} | ${fidelTag}${m.nome} (${m.veiculo}) - ${m.regioesTexto}${alocTag}</option>`;
+                });
+
+                const tr = document.createElement('tr');
+                tr.className = `hover:bg-ops-surface/50 transition ${isVolumoso ? 'bg-amber-500/[0.03]' : ''}`;
+                tr.innerHTML = `
+                    <td class="py-3 px-4 font-mono font-bold text-white whitespace-nowrap">
+                        <span class="bg-blue-600/20 text-blue-300 border border-blue-500/30 text-xs px-2.5 py-1 rounded-md">${r.at}</span>
+                    </td>
+                    <td class="py-3 px-4">
+                        <div class="font-bold text-gray-100 text-xs sm:text-sm">${r.cidade}</div>
+                        <div class="text-xs text-gray-400 mt-0.5">${r.bairrosTexto || 'Bairros não informados'}</div>
+                    </td>
+                    <td class="py-3 px-4 whitespace-nowrap font-mono">
+                        <div class="font-bold ${isVolumoso ? 'text-amber-400' : 'text-gray-200'}">${r.litragem} L</div>
+                        ${isVolumoso ? `<span class="inline-block mt-0.5 text-[10px] font-sans font-extrabold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded">Volumoso &gt;800L</span>` : `<span class="text-[11px] font-sans text-gray-500">Padrão</span>`}
+                    </td>
+                    <td class="py-3 px-4 whitespace-nowrap">
+                        ${isVolumoso 
+                            ? `<span class="inline-flex items-center gap-1 text-xs font-bold text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 px-2 py-1 rounded-md"><i data-lucide="truck" class="w-3.5 h-3.5"></i> Utilitário</span>`
+                            : `<span class="inline-flex items-center gap-1 text-xs font-medium text-gray-300 bg-gray-800 border border-gray-700 px-2 py-1 rounded-md"><i data-lucide="car" class="w-3.5 h-3.5"></i> Passeio / Qualquer</span>`
+                        }
+                    </td>
+                    <td class="py-3 px-4 whitespace-nowrap">${semaforoHTML}</td>
+                    <td class="py-3 px-4">
+                        <select onchange="selecionarMotoristaNaRota(${originalIndex}, this.value)" class="w-full text-xs font-medium rounded-lg border ${r.motoristaId ? 'border-gray-700 bg-ops-bg text-white' : 'border-rose-500/50 bg-rose-950/20 text-gray-200'} py-2 px-2.5 focus:outline-none focus:border-blue-500 cursor-pointer">
+                            ${optionsHTML}
+                        </select>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderizarListaMotoristasAba1() {
+            const container = document.getElementById('lista-motoristas-aba1');
+            const busca = normalizarTexto(document.getElementById('busca-motorista-aba1').value);
+            const filtro = document.getElementById('filtro-status-mot-aba1').value;
+            const ativosHoje = getMotoristasAtivosHoje();
+
+            const mapaAlocacao = {};
+            rotas.forEach(r => { if (r.motoristaId) mapaAlocacao[r.motoristaId] = r.at; });
+
+            container.innerHTML = '';
+
+            const filtrados = ativosHoje.filter(m => {
+                const atAloc = mapaAlocacao[m.id];
+                if (filtro === 'livres' && atAloc) return false;
+                if (filtro === 'fidelizados' && !m.fidelizado) return false;
+                if (filtro === 'utilitario' && m.veiculo !== 'Utilitário') return false;
+                if (filtro === 'passeio' && m.veiculo !== 'Passeio') return false;
+
+                if (busca) {
+                    const txt = normalizarTexto(`${m.id} ${m.nome} ${m.veiculo} ${m.regioesTexto}`);
+                    if (!txt.includes(busca)) return false;
+                }
+                return true;
+            });
+
+            // Ordena: Livres primeiro, depois Fidelizados
+            filtrados.sort((a, b) => {
+                const alocA = mapaAlocacao[a.id] ? 1 : 0;
+                const alocB = mapaAlocacao[b.id] ? 1 : 0;
+                if (alocA !== alocB) return alocA - alocB;
+                return (b.fidelizado ? 1 : 0) - (a.fidelizado ? 1 : 0);
+            });
+
+            if (filtrados.length === 0) {
+                container.innerHTML = `<p class="text-xs text-gray-500 text-center py-8">Nenhum motorista ativo encontrado para este filtro.</p>`;
+                return;
+            }
+
+            filtrados.forEach(m => {
+                const atAloc = mapaAlocacao[m.id];
+                const isUtil = m.veiculo === 'Utilitário';
+
+                const card = document.createElement('div');
+                card.className = `p-3 rounded-xl border transition ${atAloc ? 'bg-ops-bg/60 border-gray-800 opacity-75' : 'bg-ops-surface/70 border-gray-700/80 hover:border-blue-500/50'}`;
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-[10px] font-mono font-bold text-gray-400 bg-ops-bg px-1.5 py-0.5 rounded border border-gray-800">${m.id}</span>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded ${isUtil ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'bg-gray-800 text-gray-300 border border-gray-700'}">
+                                    ${m.veiculo}
+                                </span>
+                                ${m.fidelizado ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">⭐ Fidelizado</span>` : ''}
+                            </div>
+                            <h3 class="text-xs sm:text-sm font-bold text-white mt-1.5">${m.nome}</h3>
+                        </div>
+                        ${atAloc 
+                            ? `<span class="text-[11px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded whitespace-nowrap">AT ${atAloc}</span>`
+                            : `<span class="text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30 px-2 py-0.5 rounded whitespace-nowrap">Livre</span>`
+                        }
+                    </div>
+                    <div class="mt-2 pt-2 border-t border-gray-800 flex items-start gap-1.5 text-xs text-gray-400">
+                        <i data-lucide="navigation" class="w-3.5 h-3.5 text-gray-500 shrink-0 mt-0.5"></i>
+                        <span class="leading-snug">${m.regioesTexto}</span>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // =========================================================================
+        // RENDERIZAÇÃO DA ABA 2: PAINEL DE EQUILÍBRIO DO HUB & AGENDA SEMANAL
+        // =========================================================================
+        function atualizarPainelEquilibrioHub() {
+            const container = document.getElementById('grid-equilibrio-hub');
+            const metaPercent = parseFloat(document.getElementById('meta-cobertura-util').value) || 65;
+
+            const totalUtil = motoristas.filter(m => m.veiculo === 'Utilitário').length;
+            const totalPasseio = motoristas.filter(m => m.veiculo === 'Passeio').length;
+
+            container.innerHTML = '';
+
+            DIAS_SEMANA.forEach(dia => {
+                const ativosDia = motoristas.filter(m => m.agenda[dia.key] === 'ATIVO');
+                const utilAtivos = ativosDia.filter(m => m.veiculo === 'Utilitário').length;
+                const passeioAtivos = ativosDia.filter(m => m.veiculo === 'Passeio').length;
+                const folgasDia = motoristas.length - ativosDia.length;
+
+                const percUtil = totalUtil > 0 ? Math.round((utilAtivos / totalUtil) * 100) : 100;
+                const isCritico = percUtil < metaPercent;
+                const isDiaSelecionado = dia.key === diaOperacaoAtual;
+
+                let borderClass = 'border-ops-border bg-ops-card';
+                if (isCritico) borderClass = 'border-rose-500/60 bg-rose-950/20';
+                if (isDiaSelecionado) borderClass += ' ring-2 ring-blue-500';
+
+                const card = document.createElement('div');
+                card.onclick = () => alterarDiaOperacao(dia.key);
+                card.className = `${borderClass} rounded-xl p-3 border transition cursor-pointer hover:border-blue-400/60 flex flex-col justify-between`;
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold uppercase tracking-wide ${isDiaSelecionado ? 'text-blue-400' : 'text-gray-200'}">
+                            ${dia.curto} ${isDiaSelecionado ? '• Hoje' : ''}
+                        </span>
+                        <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${isCritico ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'}">
+                            ${percUtil}% Util.
+                        </span>
+                    </div>
+
+                    <div class="mt-2.5 space-y-1 text-xs">
+                        <div class="flex items-center justify-between">
+                            <span class="text-gray-400 flex items-center gap-1"><i data-lucide="truck" class="w-3 h-3 text-indigo-400"></i> Utilitários:</span>
+                            <span class="font-mono font-bold ${isCritico ? 'text-rose-400' : 'text-white'}">${utilAtivos}/${totalUtil}</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-gray-400 flex items-center gap-1"><i data-lucide="car" class="w-3 h-3 text-sky-400"></i> Passeio:</span>
+                            <span class="font-mono font-bold text-gray-200">${passeioAtivos}/${totalPasseio}</span>
+                        </div>
+                    </div>
+
+                    <div class="mt-2.5 pt-2 border-t border-gray-800/80 flex items-center justify-between text-[11px]">
+                        <span class="text-gray-500">De folga:</span>
+                        <span class="font-mono font-semibold text-amber-400">${folgasDia} mot.</span>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function renderizarTabelaAgenda() {
+            const tbody = document.getElementById('tabela-agenda-body');
+            const busca = normalizarTexto(document.getElementById('busca-agenda').value);
+            const filtroVeiculo = document.getElementById('filtro-agenda-veiculo').value;
+            const filtroFidel = document.getElementById('filtro-agenda-fidelizado').value;
+            const filtroStatusHoje = document.getElementById('filtro-agenda-status-hoje').value;
+
+            const filtrados = motoristas.filter(m => {
+                if (filtroVeiculo !== 'todos' && m.veiculo !== filtroVeiculo) return false;
+                if (filtroFidel === 'fidelizados' && !m.fidelizado) return false;
+                if (filtroFidel === 'regulares' && m.fidelizado) return false;
+
+                if (filtroStatusHoje === 'ativo' && m.agenda[diaOperacaoAtual] !== 'ATIVO') return false;
+                if (filtroStatusHoje === 'folga' && m.agenda[diaOperacaoAtual] === 'ATIVO') return false;
+                if (filtroStatusHoje === 'pendente_folga') {
+                    const c = contarFolgasSemana(m);
+                    if (c.totalFolgas >= m.metaFolgas) return false;
+                }
+
+                if (busca) {
+                    const txt = normalizarTexto(`${m.id} ${m.nome} ${m.veiculo} ${m.regioesTexto}`);
+                    if (!txt.includes(busca)) return false;
+                }
+                return true;
+            });
+
+            document.getElementById('agenda-count-exibidos').textContent = filtrados.length;
+            document.getElementById('agenda-count-total').textContent = motoristas.length;
+
+            if (filtrados.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="12" class="py-10 text-center text-gray-500 text-xs">Nenhum motorista encontrado com os filtros aplicados.</td></tr>`;
+                return;
+            }
+
+            // Monta HTML em array para altíssima performance mesmo com 150+ motoristas
+            const htmlRows = filtrados.map(m => {
+                const contagem = contarFolgasSemana(m);
+                const isUtil = m.veiculo === 'Utilitário';
+
+                // Badge do Saldo de Folgas na Semana
+                let badgeSaldo = '';
+                if (contagem.totalFolgas === m.metaFolgas) {
+                    badgeSaldo = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono font-bold text-[11px] bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">${contagem.totalFolgas}/${m.metaFolgas} OK</span>`;
+                } else if (contagem.totalFolgas < m.metaFolgas) {
+                    badgeSaldo = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono font-bold text-[11px] bg-amber-500/15 text-amber-300 border border-amber-500/30">${contagem.totalFolgas}/${m.metaFolgas} Falta</span>`;
+                } else {
+                    badgeSaldo = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono font-bold text-[11px] bg-rose-500/20 text-rose-300 border border-rose-500/40">${contagem.totalFolgas}/${m.metaFolgas} Exc.</span>`;
+                }
+
+                // Células clicáveis de Seg a Dom
+                const celulasDias = DIAS_SEMANA.map(d => {
+                    const estado = m.agenda[d.key];
+                    const isColunaHoje = d.key === diaOperacaoAtual;
+                    let btnClass = '';
+                    let label = '';
+
+                    if (estado === 'ATIVO') {
+                        btnClass = 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border-emerald-500/25';
+                        label = 'ATIVO';
+                    } else if (estado === 'FOLGA_MOT') {
+                        btnClass = 'bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border-purple-500/40';
+                        label = 'FOLGA MOT.';
+                    } else {
+                        btnClass = 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border-amber-500/40';
+                        label = 'FOLGA HUB';
+                    }
+
+                    return `
+                        <td class="py-2 px-1 text-center ${isColunaHoje ? 'bg-blue-500/[0.06]' : ''}">
+                            <button onclick="alternarStatusDiaMotorista('${m.id}', '${d.key}')" class="no-select w-full py-1.5 px-1 rounded-md border text-[10px] font-bold tracking-tight transition cursor-pointer ${btnClass}">
+                                ${label}
+                            </button>
+                        </td>
+                    `;
+                }).join('');
+
+                return `
+                    <tr class="hover:bg-ops-surface/50 transition">
+                        <td class="py-2.5 px-3 text-center">
+                            <button onclick="alternarFidelizacao('${m.id}')" title="${m.fidelizado ? 'Motorista Fidelizado (Prioritário)' : 'Clique para fidelizar motorista'}" class="p-1.5 rounded-lg hover:bg-gray-800 transition cursor-pointer">
+                                <span class="text-base ${m.fidelizado ? 'text-amber-400 drop-shadow' : 'text-gray-600 hover:text-gray-400'}">★</span>
+                            </button>
+                        </td>
+                        <td class="py-2.5 px-3">
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-mono text-[10px] text-gray-400 bg-ops-bg px-1.5 py-0.5 rounded border border-gray-800">${m.id}</span>
+                                <span class="font-bold text-gray-100 text-xs sm:text-sm">${m.nome}</span>
+                            </div>
+                            <div class="text-[11px] text-gray-400 mt-0.5 truncate max-w-[260px]" title="${m.regioesTexto}">
+                                ${m.regioesTexto}
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-3 whitespace-nowrap">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded ${isUtil ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'bg-gray-800 text-gray-300 border border-gray-700'}">
+                                ${m.veiculo}
+                            </span>
+                        </td>
+                        <td class="py-2.5 px-2 text-center">
+                            <input type="number" value="${m.metaFolgas}" min="0" max="7" onchange="alterarMetaFolgas('${m.id}', this.value)" class="w-11 bg-ops-bg text-white font-mono text-xs font-bold text-center rounded border border-gray-700 py-1 focus:outline-none focus:border-blue-500">
+                        </td>
+                        ${celulasDias}
+                        <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                            ${badgeSaldo}
+                            <div class="text-[10px] text-gray-500 mt-0.5">${contagem.diasAtivos}d ativos</div>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            tbody.innerHTML = htmlRows.join('');
+        }
+
+        // =========================================================================
+        // EXPORTAÇÕES PARA EXCEL (.XLSX)
+        // =========================================================================
+        function exportarEscalaRoteirizacao() {
+            if (rotas.length === 0) {
+                mostrarToast('Não há rotas carregadas para exportar.', 'warning');
+                return;
+            }
+
+            const diaObj = DIAS_SEMANA.find(d => d.key === diaOperacaoAtual);
+
+            const dadosExportacao = rotas.map(r => {
+                const mot = r.motoristaId ? motoristas.find(m => m.id === r.motoristaId) : null;
+                const aval = avaliarCompatibilidade(r, mot);
+
+                return {
+                    'Dia Operação': diaObj.label,
+                    'AT / Rota': r.at,
+                    'Cidade': r.cidade,
+                    'Bairros': r.bairrosTexto,
+                    'Litragem Total (L)': r.litragem,
+                    'Perfil Carga': r.litragem > 800 ? 'VOLUMOSO (>800L)' : 'Padrão',
+                    'ID Motorista': mot ? mot.id : 'PENDENTE',
+                    'Nome Completo': mot ? mot.nome : 'Não Alocado',
+                    'Fidelizado': mot ? (mot.fidelizado ? 'Sim' : 'Não') : '-',
+                    'Tipo Veículo': mot ? mot.veiculo : '-',
+                    'Regiões Cadastradas': mot ? mot.regioesTexto : '-',
+                    'Status Encaixe': aval.label
+                };
+            });
+
+            const ws = XLSX.utils.json_to_sheet(dadosExportacao);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Escala_Roteirizacao');
+
+            const dataHoje = new Date().toISOString().slice(0, 10);
+            XLSX.writeFile(wb, `escala_roteirizacao_${diaOperacaoAtual}_${dataHoje}.xlsx`);
+            mostrarToast('Planilha escala_roteirizacao.xlsx exportada com sucesso!', 'success');
+        }
+
+        function exportarEscalaFolgas() {
+            if (motoristas.length === 0) {
+                mostrarToast('Não há motoristas cadastrados para exportar.', 'warning');
+                return;
+            }
+
+            const formatarCelula = (st) => {
+                if (st === 'FOLGA_MOT') return 'FOLGA MOT.';
+                if (st === 'FOLGA_HUB') return 'FOLGA HUB';
+                return 'ATIVO';
+            };
+
+            const dadosExportacao = motoristas.map(m => {
+                const c = contarFolgasSemana(m);
+                return {
+                    'ID': m.id,
+                    'Nome Completo': m.nome,
+                    'Fidelizado': m.fidelizado ? 'Sim' : 'Não',
+                    'Veículo': m.veiculo,
+                    'Cidades e Bairros': m.regioesTexto,
+                    'Meta Folgas': m.metaFolgas,
+                    'Folgas Realizadas': c.totalFolgas,
+                    'Dias Ativos': c.diasAtivos,
+                    'Seg': formatarCelula(m.agenda.seg),
+                    'Ter': formatarCelula(m.agenda.ter),
+                    'Qua': formatarCelula(m.agenda.qua),
+                    'Qui': formatarCelula(m.agenda.qui),
+                    'Sex': formatarCelula(m.agenda.sex),
+                    'Sáb': formatarCelula(m.agenda.sab),
+                    'Dom': formatarCelula(m.agenda.dom)
+                };
+            });
+
+            const ws = XLSX.utils.json_to_sheet(dadosExportacao);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Agenda_Semanal_Folgas');
+
+            const dataHoje = new Date().toISOString().slice(0, 10);
+            XLSX.writeFile(wb, `escala_folgas_semanal_${dataHoje}.xlsx`);
+            mostrarToast('Planilha escala_folgas_semanal.xlsx exportada com sucesso!', 'success');
+        }
+
+        // Inicializar aplicação
+        window.addEventListener('DOMContentLoaded', () => {
+            carregarDadosIniciais(false);
+        });
+    </script>
+</body>
+</html>
