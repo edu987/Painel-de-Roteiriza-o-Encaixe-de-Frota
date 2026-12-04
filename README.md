@@ -1,10 +1,3 @@
-# Painel-de-Roteiriza-o-Encaixe-de-Frota
-Tecnologias Utilizadas
+# Sistema de Roteirização & Gestão de Frota (SQLite Persistente)
 
-HTML5 & JavaScript (ES6+)
-
-Tailwind CSS (estilização responsiva e dashboard operacional)
-
-SheetJS (xlsx) (leitura e exportação de arquivos Excel/CSV no navegador)
-
-Lucide Icons (iconografia logística)
+Projeto completo em pasta com servidor local **Python + Flask + SQLite** (`frota_operacional.db`) e interface em `templates/index.html`.
